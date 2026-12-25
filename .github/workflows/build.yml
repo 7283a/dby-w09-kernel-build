@@ -31,7 +31,12 @@ jobs:
           WORK="$GITHUB_WORKSPACE/work"
           mkdir -p "$WORK/tc"
           git clone --depth 1 https://github.com/Sun-Yunxi/SukiSU-on-DBY-W09.git "$WORK/dby"
-          git clone --depth 1 --branch v3.0.0 https://github.com/SukiSU-Nova/SukiSU-Nova.git "$WORK/ksu"
+          # SukiSU-Nova "builtin unity" source (matches the patch base blobs).
+          # Upstream git.zako.shirkneko.top is unreachable, so use a public
+          # vendored copy of the same tree (sparse: nova-src only).
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/Morenil/kernel_android_xiaomi_sm8250.git "$WORK/novarepo"
+          git -C "$WORK/novarepo" sparse-checkout set nova-src
+          mv "$WORK/novarepo/nova-src" "$WORK/ksu"
           git clone --depth 1 https://github.com/AOSP-10/prebuilts_clang_host_linux-x86_clang-r377782c.git "$WORK/tc/clang10"
           git clone --depth 1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9.git "$WORK/tc/gcc49"
 
