@@ -33,9 +33,14 @@ jobs:
           git clone --depth 1 https://github.com/Sun-Yunxi/SukiSU-on-DBY-W09.git "$WORK/dby"
           # SukiSU-Nova "builtin unity" source (matches the patch base blobs).
           # Upstream git.zako.shirkneko.top is unreachable, so use a public
-          # vendored copy of the same tree (sparse: nova-src only).
-          git clone --depth 1 --filter=blob:none --sparse https://github.com/Morenil/kernel_android_xiaomi_sm8250.git "$WORK/novarepo"
+          # vendored copy. Pin the commit whose nova-src/ blobs match the patch
+          # bases: the repo later renamed nova-src -> KSU and synced a newer
+          # driver.
+          git clone --filter=blob:none --no-checkout https://github.com/Morenil/kernel_android_xiaomi_sm8250.git "$WORK/novarepo"
+          git -C "$WORK/novarepo" sparse-checkout init --cone
           git -C "$WORK/novarepo" sparse-checkout set nova-src
+          git -C "$WORK/novarepo" fetch --depth 1 origin 8b08ba9ec11086015ca81d91fe411c734fa6f225
+          git -C "$WORK/novarepo" checkout 8b08ba9ec11086015ca81d91fe411c734fa6f225
           mv "$WORK/novarepo/nova-src" "$WORK/ksu"
           git clone --depth 1 https://github.com/AOSP-10/prebuilts_clang_host_linux-x86_clang-r377782c.git "$WORK/tc/clang10"
           git clone --depth 1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9.git "$WORK/tc/gcc49"
