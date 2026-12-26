@@ -56,6 +56,8 @@ jobs:
           bash "$WORK/scripts/prepare.sh" "$WORK"
 
       - name: Build kernel Image
+        env:
+          KSU_MODE: plain
         run: |
           WORK="$GITHUB_WORKSPACE/work"
           cp scripts/build.sh "$WORK/scripts/"
