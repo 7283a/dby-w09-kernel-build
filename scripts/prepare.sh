@@ -132,6 +132,11 @@ for f in "$DBY"/patches/30-ksu/kernel-tree/*.patch; do
         log "KSU_MODE=ksu_reboot_only -> skip $base"
         continue
       fi ;;
+    ksu_noexec)
+      if [ "$base" = "ksu-execve-hook.patch" ]; then
+        log "KSU_MODE=ksu_noexec -> skip $base"
+        continue
+      fi ;;
   esac
   run_patch "$K" 1 "$f" "30-ksu/kernel-tree"
 done
