@@ -39,7 +39,9 @@ if [ "$KSU_MODE" = "ksu" ]; then
     bash "$CFG" --file "$O/.config" --enable "$opt"
   done
 else
-  echo "plain mode: keeping stock config as-is (no KSU/SUSFS)" | tee -a "$LOG"
+  echo "plain mode: KSU explicitly disabled (Kconfig defaults it to y)" | tee -a "$LOG"
+  bash "$CFG" --file "$O/.config" --disable KSU
+  bash "$CFG" --file "$O/.config" --disable KSU_SUSFS
 fi
 # no Huawei signing key available: drop module signature enforcement
 bash "$CFG" --file "$O/.config" --disable MODULE_SIG
