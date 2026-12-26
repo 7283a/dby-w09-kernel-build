@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 300
     env:
-      KSU_MODE: ksu_nohooks
+      KSU_MODE: ksu_reboot_only
     steps:
       - name: Checkout
         uses: actions/checkout@v4
