@@ -70,7 +70,9 @@ mkdir -p "$K/drivers/kernelsu"
 # a symlink to ../../uapi, so the uapi dir must sit next to kernel/.
 cp -a "$KSU/kernel/." "$K/drivers/kernelsu/"
 if [ -d "$KSU/uapi" ]; then
-  cp -a "$KSU/uapi" "$K/drivers/kernelsu/uapi"
+  # link target: drivers/kernelsu/include/uapi -> ../../uapi == drivers/uapi
+  cp -a "$KSU/uapi" "$K/drivers/uapi"
+  log "copied SukiSU uapi -> drivers/uapi (resolves drivers/kernelsu/include/uapi -> ../../uapi)"
 fi
 grep -rlI $'\r' "$K/drivers/kernelsu" 2>/dev/null | while IFS= read -r f; do sed -i 's/\r$//' "$f"; done
 echo "   drivers/kernelsu files: $(find "$K/drivers/kernelsu" -type f | wc -l)" | tee -a "$LOG"
