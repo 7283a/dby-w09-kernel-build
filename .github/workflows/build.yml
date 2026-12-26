@@ -45,6 +45,7 @@ jobs:
           WORK="$GITHUB_WORKSPACE/work"
           mkdir -p "$WORK/scripts"
           cp scripts/prepare.sh scripts/normalize_diff.py "$WORK/scripts/"
+          cp -r vendor "$WORK/vendor"
           chmod +x "$WORK/scripts/prepare.sh"
           bash "$WORK/scripts/prepare.sh" "$WORK"
 

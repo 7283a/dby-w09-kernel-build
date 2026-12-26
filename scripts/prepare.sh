@@ -59,6 +59,21 @@ struct xt_mark_mtinfo1 {
 XTMARK
   log "added upstream 4.19 xt_mark.h (missing from repo)"
 fi
+
+# 0d. the Huawei source snapshot is missing several netfilter files that the
+#     Makefile still references (xt_DSCP.c, xt_HL.c, xt_RATEEST.c) and their
+#     headers. Take them verbatim from upstream Linux 4.19.
+if [ -d "$WORK/vendor/upstream-4.19" ]; then
+  (cd "$WORK/vendor/upstream-4.19" && find . -type f -print0) | while IFS= read -r -d '' rel; do
+    src="$WORK/vendor/upstream-4.19/$rel"
+    dst="$K/$rel"
+    if [ ! -e "$dst" ]; then
+      mkdir -p "$(dirname "$dst")"
+      cp "$src" "$dst"
+      log "vendored upstream-4.19 file: $rel"
+    fi
+  done
+fi
 # 1. base kernel-tree patch
 run_patch "$K" 1 "$DBY/patches/00-base/kernel-tree/dby_w09_stock_419_permissive_sukisu.patch" "00-base/kernel-tree"
 
