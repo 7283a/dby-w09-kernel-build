@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+WORK="${1:-/work}"
+DBY="$WORK/dby"
+KSU="$WORK/ksu"
+K="$DBY/kernel"
+
+LOG="$WORK/prepare.log"
+: > "$LOG"
+log() { echo "== $*" | tee -a "$LOG"; }
+
+run_patch() {
+  local dir="$1"; local strip="$2"; local file="$3"; local label="$4"
+  if [ ! -f "$file" ]; then
+    echo "!! missing patch $file" | tee -a "$LOG"
+    return 1
+  fi
+  echo "-- [$label] $(basename "$file")" | tee -a "$LOG"
+  if patch -d "$dir" -p"$strip" --batch --forward --no-backup-if-mismatch < "$file" >> "$LOG" 2>&1; then
+    echo "   ok" | tee -a "$LOG"
+  else
+    echo "   FAILED (see reject files)" | tee -a "$LOG"
+  fi
+}
+
+# 1. base kernel-tree patch
+run_patch "$K" 1 "$DBY/patches/00-base/kernel-tree/dby_w09_stock_419_permissive_sukisu.patch" "00-base/kernel-tree"
+
+# 2. put SukiSU-Nova kernel + uapi into drivers/kernelsu
+log "copy SukiSU-Nova kernel -> drivers/kernelsu"
+rm -rf "$K/drivers/kernelsu"
+mkdir -p "$K/drivers/kernelsu"
+cp -a "$KSU/kernel/." "$K/drivers/kernelsu/"
+cp -a "$KSU/uapi" "$K/drivers/kernelsu/uapi"
+echo "   drivers/kernelsu files: $(find "$K/drivers/kernelsu" -type f | wc -l)" | tee -a "$LOG"
+ls -l "$K/drivers/kernelsu/include/" | tee -a "$LOG"
+
+# 3. ksu-source compat patch (build-server absolute paths -> normalized)
+log "normalize + apply 00-base/ksu-source"
+python3 "$WORK/scripts/normalize_diff.py" "$DBY/patches/00-base/ksu-source/sukisu_nova_419_compat.patch" > "$WORK/compat.patch"
+if patch -d "$K" -p1 --batch --forward --no-backup-if-mismatch < "$WORK/compat.patch" >> "$LOG" 2>&1; then
+  echo "   ok" | tee -a "$LOG"
+else
+  echo "   FAILED (see reject files)" | tee -a "$LOG"
+fi
+
+# 4. 10-kernel
+log "patches/10-kernel"
+for f in "$DBY"/patches/10-kernel/*.patch; do run_patch "$K" 1 "$f" "10-kernel"; done
+
+# 5. 20-susfs
+log "patches/20-susfs"
+run_patch "$K" 1 "$DBY/patches/20-susfs/susfs_patch_to_4.19.patch" "20-susfs"
+run_patch "$K" 1 "$DBY/patches/20-susfs/susfs_huawei_fixups.patch" "20-susfs"
+
+# 6. 30-ksu
+log "patches/30-ksu"
+for f in "$DBY"/patches/30-ksu/kernel-tree/*.patch; do run_patch "$K" 1 "$f" "30-ksu/kernel-tree"; done
+for f in "$DBY"/patches/30-ksu/ksu-source/*.patch; do run_patch "$K/drivers/kernelsu" 2 "$f" "30-ksu/ksu-source"; done
+
+# 7. 40-version (may not apply to v3.0.0; harmless)
+log "patches/40-version"
+run_patch "$K/drivers/kernelsu" 2 "$DBY/patches/40-version/version_fix_35000_6.patch" "40-version"
+
+# 8. 50-selinux
+log "patches/50-selinux-setenforce"
+for f in "$DBY"/patches/50-selinux-setenforce/*.patch; do run_patch "$K" 1 "$f" "50-selinux"; done
+
+log "reject files"
+find "$K" -name '*.rej' -print | tee -a "$LOG"
+log "done"

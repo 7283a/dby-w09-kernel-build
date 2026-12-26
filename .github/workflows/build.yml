@@ -1,0 +1,57 @@
+name: build-dby-w09
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 300
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: System info
+        run: |
+          uname -a
+          nproc
+          df -h
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bc flex bison libssl-dev libelf-dev \
+            python3 python3-pip cpio zip unzip git curl patch
+
+      - name: Clone sources and toolchains
+        run: |
+          mkdir -p /work
+          git clone --depth 1 https://github.com/Sun-Yunxi/SukiSU-on-DBY-W09.git /work/dby
+          git clone --depth 1 --branch v3.0.0 https://github.com/SukiSU-Nova/SukiSU-Nova.git /work/ksu
+          git clone --depth 1 https://github.com/AOSP-10/prebuilts_clang_host_linux-x86_clang-r377782c.git /work/tc/clang10
+          git clone --depth 1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9.git /work/tc/gcc49
+
+      - name: Apply patches
+        run: |
+          mkdir -p /work/scripts
+          cp scripts/prepare.sh scripts/normalize_diff.py /work/scripts/
+          bash /work/scripts/prepare.sh /work
+
+      - name: Build kernel Image
+        run: |
+          bash scripts/build.sh /work
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dby-w09-image
+          if-no-files-found: ignore
+          path: |
+            /work/out/arch/arm64/boot/Image
+            /work/out/.config
+            /work/build.log
+            /work/prepare.log
