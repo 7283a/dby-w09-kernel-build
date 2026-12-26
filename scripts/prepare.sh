@@ -24,6 +24,11 @@ run_patch() {
   fi
 }
 
+
+# 0. GitHub uploads lose the executable bit -> restore on scripts
+chmod -R u+x "$K/scripts" 2>/dev/null || true
+find "$K" -type f \( -name '*.sh' -o -name '*.pl' -o -name '*.py' \) -exec chmod u+x {} + 2>/dev/null || true
+log "restored executable bits for kernel scripts"
 # 1. base kernel-tree patch
 run_patch "$K" 1 "$DBY/patches/00-base/kernel-tree/dby_w09_stock_419_permissive_sukisu.patch" "00-base/kernel-tree"
 
