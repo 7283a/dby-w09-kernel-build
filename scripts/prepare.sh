@@ -8,6 +8,7 @@ K="$DBY/kernel"
 
 LOG="$WORK/prepare.log"
 : > "$LOG"
+KSU_MODE="${KSU_MODE:-ksu}"
 log() { echo "== $*" | tee -a "$LOG"; }
 
 run_patch() {
@@ -120,7 +121,11 @@ run_patch "$K" 1 "$DBY/patches/20-susfs/susfs_huawei_fixups.patch" "20-susfs"
 
 # 6. 30-ksu
 log "patches/30-ksu"
-for f in "$DBY"/patches/30-ksu/kernel-tree/*.patch; do run_patch "$K" 1 "$f" "30-ksu/kernel-tree"; done
+if [ "$KSU_MODE" = "ksu_nohooks" ]; then
+  log "KSU_MODE=ksu_nohooks -> skipping 30-ksu kernel-tree hook patches (execve/reboot/setresuid)"
+else
+  for f in "$DBY"/patches/30-ksu/kernel-tree/*.patch; do run_patch "$K" 1 "$f" "30-ksu/kernel-tree"; done
+fi
 for f in "$DBY"/patches/30-ksu/ksu-source/*.patch; do run_patch "$K/drivers/kernelsu" 2 "$f" "30-ksu/ksu-source"; done
 
 # 7. 40-version (may not apply to v3.0.0; harmless)

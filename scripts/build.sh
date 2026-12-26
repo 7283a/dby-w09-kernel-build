@@ -30,7 +30,7 @@ cp "$WORK/stock_config.txt" "$O/.config"
 CFG="$K/scripts/config"
 KSU_MODE="${KSU_MODE:-ksu}"
 echo "KSU_MODE=$KSU_MODE" | tee -a "$LOG"
-if [ "$KSU_MODE" = "ksu" ]; then
+if [ "$KSU_MODE" != "plain" ]; then
   for opt in KSU KSU_LSM_SECURITY_HOOKS KSU_FEATURE_ADBROOT KSU_HEURISTIC_IN_TREE_BUILD \
            KSU_SUSFS KSU_SUSFS_ENABLE_LOG KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS KSU_SUSFS_INLINE_HOOK \
            KSU_SUSFS_OPEN_REDIRECT KSU_SUSFS_PRIORITY_UID_FILTER KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
@@ -51,6 +51,8 @@ grep -E '^CONFIG_(KSU|SECURITY_SELINUX_DEVELOP|KPROBES|KRETPROBES|MODULE_SIG|IKC
 
 echo "== olddefconfig ==" | tee -a "$LOG"
 make -C "$K" $MAKE_ARGS olddefconfig 2>&1 | tee -a "$LOG"
+echo "== config check ==" | tee -a "$LOG"
+grep -E '^CONFIG_(KSU|KSU_SUSFS|KPROBES|KRETPROBES|KPROBE_EVENTS|SECURITY_SELINUX_DEVELOP)=|^# CONFIG_(KSU|KSU_SUSFS|KPROBES|KRETPROBES|KPROBE_EVENTS|SECURITY_SELINUX_DEVELOP) is not set|^# CONFIG_KSU_SUSFS is not set' "$O/.config" | tee -a "$LOG" || true
 
 echo "== build ==" | tee -a "$LOG"
 # -k: keep going after errors so a single run reports every missing/broken file
