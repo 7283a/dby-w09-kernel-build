@@ -131,6 +131,35 @@ run_patch "$K/drivers/kernelsu" 2 "$DBY/patches/40-version/version_fix_35000_6.p
 log "patches/50-selinux-setenforce"
 for f in "$DBY"/patches/50-selinux-setenforce/*.patch; do run_patch "$K" 1 "$f" "50-selinux"; done
 
+# 9. The author's kernel-tree hook patch calls ksu_handle_faccessat_inline(const
+#    char __user **) / ksu_handle_stat_inline(const char __user **), but the
+#    unity source only exports ksu_handle_faccessat(int *dfd, const char __user
+#    **, int *mode, int *flags) and ksu_handle_stat(int *dfd, const char __user
+#    **, int *flags). Both ignore the extra arguments, so adapt the call sites.
+log "adapt ksu sucompat hook ABI"
+python3 - "$K/fs/open.c" "$K/fs/stat.c" <<'PYEOF'
+import sys
+open_p, stat_p = sys.argv[1], sys.argv[2]
+s = open(open_p, encoding="utf-8").read()
+s = s.replace(
+    "extern int ksu_handle_faccessat_inline(const char __user **filename_user);",
+    "extern int ksu_handle_faccessat(int *dfd, const char __user **filename_user, int *mode, int *flags);")
+s = s.replace(
+    "ksu_handle_faccessat_inline(&filename);",
+    "ksu_handle_faccessat(NULL, &filename, NULL, NULL);")
+open(open_p, "w", encoding="utf-8").write(s)
+s = open(stat_p, encoding="utf-8").read()
+s = s.replace(
+    "extern int ksu_handle_stat_inline(const char __user **filename_user);",
+    "extern int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags);")
+s = s.replace(
+    "ksu_handle_stat_inline(&filename);",
+    "ksu_handle_stat(NULL, &filename, NULL);")
+open(stat_p, "w", encoding="utf-8").write(s)
+print("sucompat hook ABI adapted")
+PYEOF
+grep -rn "ksu_handle_[a-z_]*_inline" "$K/fs" "$K/kernel" "$K/mm" 2>/dev/null | tee -a "$LOG" || true
+
 log "reject files"
 find "$K" -name '*.rej' -print | tee -a "$LOG"
 log "done"
