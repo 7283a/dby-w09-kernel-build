@@ -48,21 +48,30 @@ run_patch "$K" 1 "$DBY/patches/00-base/kernel-tree/dby_w09_stock_419_permissive_
 log "copy SukiSU-Nova kernel -> drivers/kernelsu"
 rm -rf "$K/drivers/kernelsu"
 mkdir -p "$K/drivers/kernelsu"
+# SukiSU-Nova builtin (unity) source: kernel/ + uapi/ ; kernel/include/uapi is
+# a symlink to ../../uapi, so the uapi dir must sit next to kernel/.
 cp -a "$KSU/kernel/." "$K/drivers/kernelsu/"
-# NOTE: do NOT pre-copy $KSU/uapi here. The compat patch creates
-# drivers/kernelsu/uapi/* itself (old side /dev/null, +0,0 hunks); copying it
-# first makes patch append a second copy of each header.
+if [ -d "$KSU/uapi" ]; then
+  cp -a "$KSU/uapi" "$K/drivers/kernelsu/uapi"
+fi
 grep -rlI $'\r' "$K/drivers/kernelsu" 2>/dev/null | while IFS= read -r f; do sed -i 's/\r$//' "$f"; done
 echo "   drivers/kernelsu files: $(find "$K/drivers/kernelsu" -type f | wc -l)" | tee -a "$LOG"
 ls -l "$K/drivers/kernelsu/include/" | tee -a "$LOG"
 
-# 3. ksu-source compat patch (build-server absolute paths -> normalized)
-log "normalize + apply 00-base/ksu-source"
-python3 "$WORK/scripts/normalize_diff.py" "$DBY/patches/00-base/ksu-source/sukisu_nova_419_compat.patch" > "$WORK/compat.patch"
-if patch -d "$K" -p1 --batch --forward --no-backup-if-mismatch < "$WORK/compat.patch" >> "$LOG" 2>&1; then
-  echo "   ok" | tee -a "$LOG"
+# 3. ksu-source compat patch.
+#    The compat patch was generated against the non-unity SukiSU-Nova tree and
+#    does NOT apply to the unity (builtin) source, which already carries its
+#    own non-GKI guards. Only apply it when the unity marker is absent.
+if [ -f "$K/drivers/kernelsu/core/unity.h" ]; then
+  log "unity source detected -> skipping 00-base/ksu-source compat patch"
 else
-  echo "   FAILED (see reject files)" | tee -a "$LOG"
+  log "normalize + apply 00-base/ksu-source"
+  python3 "$WORK/scripts/normalize_diff.py" "$DBY/patches/00-base/ksu-source/sukisu_nova_419_compat.patch" > "$WORK/compat.patch"
+  if patch -d "$K" -p1 --batch --forward --no-backup-if-mismatch < "$WORK/compat.patch" >> "$LOG" 2>&1; then
+    echo "   ok" | tee -a "$LOG"
+  else
+    echo "   FAILED (see reject files)" | tee -a "$LOG"
+  fi
 fi
 
 # 4. 10-kernel
