@@ -25,8 +25,21 @@ aarch64-linux-android-gcc --version 2>&1 | tee -a "$LOG" | head -1
 echo "== defconfig ==" | tee -a "$LOG"
 make -C "$K" $MAKE_ARGS merge_kona_defconfig 2>&1 | tee -a "$LOG"
 
-echo "== apply reference config ==" | tee -a "$LOG"
-cp "$WORK/dby/config/config_dby_w09_419_permissive_susfs_sunyunxi" "$O/.config"
+echo "== apply stock 4.2 config + KSU/SUSFS options ==" | tee -a "$LOG"
+cp "$WORK/stock_config.txt" "$O/.config"
+CFG="$K/scripts/config"
+for opt in KSU KSU_LSM_SECURITY_HOOKS KSU_FEATURE_ADBROOT KSU_HEURISTIC_IN_TREE_BUILD \
+           KSU_SUSFS KSU_SUSFS_ENABLE_LOG KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS KSU_SUSFS_INLINE_HOOK \
+           KSU_SUSFS_OPEN_REDIRECT KSU_SUSFS_PRIORITY_UID_FILTER KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
+           KSU_SUSFS_SPOOF_UNAME KSU_SUSFS_SUS_KSTAT KSU_SUSFS_SUS_MAP KSU_SUSFS_SUS_MOUNT \
+           KSU_SUSFS_SUS_PATH SECURITY_SELINUX_DEVELOP KPROBES KPROBE_EVENTS KRETPROBES; do
+  bash "$CFG" --file "$O/.config" --enable "$opt"
+done
+# no Huawei signing key available: drop module signature enforcement
+bash "$CFG" --file "$O/.config" --disable MODULE_SIG
+bash "$CFG" --file "$O/.config" --disable MODULE_SIG_ALL
+bash "$CFG" --file "$O/.config" --disable MODULE_SIG_FORCE
+grep -E '^CONFIG_(KSU|SECURITY_SELINUX_DEVELOP|KPROBES|KRETPROBES|MODULE_SIG|IKCONFIG)' "$O/.config" | tee -a "$LOG" || true
 
 echo "== olddefconfig ==" | tee -a "$LOG"
 make -C "$K" $MAKE_ARGS olddefconfig 2>&1 | tee -a "$LOG"

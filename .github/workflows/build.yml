@@ -46,6 +46,7 @@ jobs:
           mkdir -p "$WORK/scripts"
           cp scripts/prepare.sh scripts/normalize_diff.py "$WORK/scripts/"
           cp -r vendor "$WORK/vendor"
+          cp stock_config.txt "$WORK/stock_config.txt"
           chmod +x "$WORK/scripts/prepare.sh"
           bash "$WORK/scripts/prepare.sh" "$WORK"
 
