@@ -32,7 +32,8 @@ echo "== olddefconfig ==" | tee -a "$LOG"
 make -C "$K" $MAKE_ARGS olddefconfig 2>&1 | tee -a "$LOG"
 
 echo "== build ==" | tee -a "$LOG"
-make -C "$K" $MAKE_ARGS -j4 Image 2>&1 | tee -a "$LOG"
+# -k: keep going after errors so a single run reports every missing/broken file
+make -C "$K" $MAKE_ARGS -j4 -k Image 2>&1 | tee -a "$LOG"
 RC=${PIPESTATUS[0]}
 echo "make exit: $RC" | tee -a "$LOG"
 
