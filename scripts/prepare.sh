@@ -35,11 +35,29 @@ log "normalize line endings (CRLF -> LF)"
 find "$DBY/patches" -type f -name '*.patch' -exec sed -i 's/\r$//' {} +
 grep -rlI $'\r' "$K" 2>/dev/null | while IFS= read -r f; do sed -i 's/\r$//' "$f"; done
 
-# 0c. net/netfilter/xt_mark.c includes <linux/netfilter/xt_mark.h> but the tree
-#     only ships xt_MARK.h (case mismatch on Linux filesystems)
-if [ -f "$K/include/uapi/linux/netfilter/xt_MARK.h" ] && [ ! -e "$K/include/uapi/linux/netfilter/xt_mark.h" ]; then
-  cp "$K/include/uapi/linux/netfilter/xt_MARK.h" "$K/include/uapi/linux/netfilter/xt_mark.h"
-  log "added xt_mark.h alias for xt_MARK.h"
+# 0c. net/netfilter/xt_mark.c includes <linux/netfilter/xt_mark.h>; the repo
+#     ships only xt_MARK.h (a wrapper that itself includes xt_mark.h), so the
+#     real header is missing. Add it from upstream Linux 4.19.
+if [ ! -e "$K/include/uapi/linux/netfilter/xt_mark.h" ]; then
+  cat > "$K/include/uapi/linux/netfilter/xt_mark.h" <<'XTMARK'
+/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */
+#ifndef _XT_MARK_H
+#define _XT_MARK_H
+
+#include <linux/types.h>
+
+struct xt_mark_tginfo2 {
+	__u32 mark, mask;
+};
+
+struct xt_mark_mtinfo1 {
+	__u32 mark, mask;
+	__u8 invert;
+};
+
+#endif /*_XT_MARK_H*/
+XTMARK
+  log "added upstream 4.19 xt_mark.h (missing from repo)"
 fi
 # 1. base kernel-tree patch
 run_patch "$K" 1 "$DBY/patches/00-base/kernel-tree/dby_w09_stock_419_permissive_sukisu.patch" "00-base/kernel-tree"
