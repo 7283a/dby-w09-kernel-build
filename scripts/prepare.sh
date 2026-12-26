@@ -29,6 +29,18 @@ run_patch() {
 chmod -R u+x "$K/scripts" 2>/dev/null || true
 find "$K" -type f \( -name '*.sh' -o -name '*.pl' -o -name '*.py' \) -exec chmod u+x {} + 2>/dev/null || true
 log "restored executable bits for kernel scripts"
+
+# 0b. the author's patches carry CRLF line endings; normalize both sides to LF
+log "normalize line endings (CRLF -> LF)"
+find "$DBY/patches" -type f -name '*.patch' -exec sed -i 's/\r$//' {} +
+grep -rlI $'\r' "$K" 2>/dev/null | while IFS= read -r f; do sed -i 's/\r$//' "$f"; done
+
+# 0c. net/netfilter/xt_mark.c includes <linux/netfilter/xt_mark.h> but the tree
+#     only ships xt_MARK.h (case mismatch on Linux filesystems)
+if [ -f "$K/include/uapi/linux/netfilter/xt_MARK.h" ] && [ ! -e "$K/include/uapi/linux/netfilter/xt_mark.h" ]; then
+  cp "$K/include/uapi/linux/netfilter/xt_MARK.h" "$K/include/uapi/linux/netfilter/xt_mark.h"
+  log "added xt_mark.h alias for xt_MARK.h"
+fi
 # 1. base kernel-tree patch
 run_patch "$K" 1 "$DBY/patches/00-base/kernel-tree/dby_w09_stock_419_permissive_sukisu.patch" "00-base/kernel-tree"
 
@@ -37,7 +49,10 @@ log "copy SukiSU-Nova kernel -> drivers/kernelsu"
 rm -rf "$K/drivers/kernelsu"
 mkdir -p "$K/drivers/kernelsu"
 cp -a "$KSU/kernel/." "$K/drivers/kernelsu/"
-cp -a "$KSU/uapi" "$K/drivers/kernelsu/uapi"
+# NOTE: do NOT pre-copy $KSU/uapi here. The compat patch creates
+# drivers/kernelsu/uapi/* itself (old side /dev/null, +0,0 hunks); copying it
+# first makes patch append a second copy of each header.
+grep -rlI $'\r' "$K/drivers/kernelsu" 2>/dev/null | while IFS= read -r f; do sed -i 's/\r$//' "$f"; done
 echo "   drivers/kernelsu files: $(find "$K/drivers/kernelsu" -type f | wc -l)" | tee -a "$LOG"
 ls -l "$K/drivers/kernelsu/include/" | tee -a "$LOG"
 
