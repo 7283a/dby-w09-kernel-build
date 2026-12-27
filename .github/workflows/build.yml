@@ -69,6 +69,22 @@ jobs:
           cp scripts/build.sh "$WORK/scripts/"
           bash "$WORK/scripts/build.sh" "$WORK"
 
+      - name: Build fgetpriority LKM for this kernel (4.19 non-GKI)
+        run: |
+          set -o pipefail
+          WORK="$GITHUB_WORKSPACE/work"
+          K="$WORK/dby/kernel"
+          O="$WORK/out"
+          export PATH="$WORK/tc/clang10/bin:$WORK/tc/gcc49/bin:$PATH"
+          git clone --depth 1 --branch v0.1.8-13 https://github.com/Afefegeb/fgetpriority.git "$WORK/fgp"
+          # release Makefile is written for built-in/Kconfig; make it an external module
+          sed -i 's/^obj-\$(CONFIG_FGETPRIORITY) += fgetpriority.o/obj-m += fgetpriority.o/' "$WORK/fgp/kernel/Makefile"
+          make -C "$K" O="$O" ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-android- CLANG_TRIPLE=aarch64-linux-gnu- \
+            KCFLAGS="-Wno-error -Wno-unknown-warning-option -Wno-unused-but-set-variable" \
+            M="$WORK/fgp/kernel" modules 2>&1 | tee "$WORK/fgp_build.log"
+          test -f "$WORK/fgp/kernel/fgetpriority.ko"
+          cp "$WORK/fgp/kernel/fgetpriority.ko" "$WORK/fgetpriority-4.19-arm64.ko"
+
       - name: Upload artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -80,3 +96,5 @@ jobs:
             work/out/.config
             work/build.log
             work/prepare.log
+            work/fgetpriority-4.19-arm64.ko
+            work/fgp_build.log
