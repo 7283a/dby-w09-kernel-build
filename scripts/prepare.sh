@@ -222,12 +222,10 @@ if mode == "plain":
 def sub_block(s, anchor, old, new, label, span=4000):
     i = s.find(anchor)
     if i < 0:
-        print("WARN anchor not found:", label)
-        return s
+        raise SystemExit("ERROR anchor not found: " + label)
     block = s[i:i + span]
     if block.count(old) != 1:
-        print("WARN %s: block count=%d" % (label, block.count(old)))
-        return s
+        raise SystemExit("ERROR %s: block count=%d" % (label, block.count(old)))
     block = block.replace(old, new)
     return s[:i] + block + s[i + span:]
 
@@ -251,8 +249,8 @@ s = sub_block(s, "long do_faccessat(",
     "#endif\n",
     "open local")
 s = sub_block(s, "long do_faccessat(",
-    "\tretry:\n\tres = user_path_at(dfd, filename, lookup_flags, &path);\n",
-    "\tretry:\n"
+    "retry:\n\tres = user_path_at(dfd, filename, lookup_flags, &path);\n",
+    "retry:\n"
     "#ifdef CONFIG_KSU_SUSFS\n"
     "\tfname = getname_flags(filename, lookup_flags, NULL);\n"
     "\tif (static_branch_likely(&ksu_su_compat_enabled) &&\n"
@@ -284,8 +282,8 @@ t = sub_block(t, "int vfs_statx(",
     "#endif\n",
     "stat local")
 t = sub_block(t, "int vfs_statx(",
-    "\tretry:\n\terror = user_path_at(dfd, filename, lookup_flags, &path);\n",
-    "\tretry:\n"
+    "retry:\n\terror = user_path_at(dfd, filename, lookup_flags, &path);\n",
+    "retry:\n"
     "#ifdef CONFIG_KSU_SUSFS\n"
     "\tfname = getname_flags(filename, lookup_flags, NULL);\n"
     "\tif (static_branch_likely(&ksu_su_compat_enabled) &&\n"
