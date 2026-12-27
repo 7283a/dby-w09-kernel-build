@@ -98,6 +98,20 @@ if [ -d "$KSU/uapi" ]; then
     grep -n '^#define KERNEL_SU_UAPI_VERSION' "$K/drivers/uapi/supercall.h" | tee -a "$LOG"
   fi
 fi
+# Hide the built-in module from sysfs: /sys/module/kernelsu only exists because
+# of the block_modules module_param. Remove that param (unused here) so the
+# directory disappears; detection tools otherwise find it via path_quorum.
+python3 - "$K/drivers/kernelsu/feature/module_blacklist.c" <<'PYEOF'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+old = "module_param_cb(block_modules, &block_modules_param_ops, NULL, 0440);"
+if s.count(old) != 1:
+    raise SystemExit("ERROR block_modules module_param count=%d" % s.count(old))
+s = s.replace(old, "/* hidden: block_modules module_param removed (no /sys/module/kernelsu) */", 1)
+open(p, "w", encoding="utf-8").write(s)
+print("removed block_modules module_param")
+PYEOF
 grep -rlI $'\r' "$K/drivers/kernelsu" 2>/dev/null | while IFS= read -r f; do sed -i 's/\r$//' "$f"; done
 echo "   drivers/kernelsu files: $(find "$K/drivers/kernelsu" -type f | wc -l)" | tee -a "$LOG"
 ls -l "$K/drivers/kernelsu/include/" | tee -a "$LOG"
