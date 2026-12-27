@@ -9,8 +9,14 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        # which hunk(s) of ksu-execve-hook.patch to apply; all four builds run in parallel
+        variant: [exec_only, open_only, stat_only, no_exec]
     env:
-      KSU_MODE: ksu_noexec
+      KSU_MODE: ksu
+      KSU_HOOKVARIANT: ${{ matrix.variant }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -51,7 +57,7 @@ jobs:
         run: |
           WORK="$GITHUB_WORKSPACE/work"
           mkdir -p "$WORK/scripts"
-          cp scripts/prepare.sh scripts/normalize_diff.py "$WORK/scripts/"
+          cp scripts/prepare.sh scripts/normalize_diff.py scripts/split_patch.py "$WORK/scripts/"
           cp -r vendor "$WORK/vendor"
           cp stock_config.txt "$WORK/stock_config.txt"
           chmod +x "$WORK/scripts/prepare.sh"
@@ -67,7 +73,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: dby-w09-image
+          name: dby-w09-image-${{ matrix.variant }}
           if-no-files-found: ignore
           path: |
             work/out/arch/arm64/boot/Image

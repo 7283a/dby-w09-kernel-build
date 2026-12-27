@@ -138,6 +138,19 @@ for f in "$DBY"/patches/30-ksu/kernel-tree/*.patch; do
         continue
       fi ;;
   esac
+  if [ "$base" = "ksu-execve-hook.patch" ] && [ "${KSU_HOOKVARIANT:-all}" != "all" ]; then
+    keeps=""
+    case "$KSU_HOOKVARIANT" in
+      exec_only) keeps="fs/exec.c" ;;
+      open_only) keeps="fs/open.c" ;;
+      stat_only) keeps="fs/stat.c" ;;
+      no_exec)   keeps="fs/open.c fs/stat.c" ;;
+      *)         keeps="" ;;
+    esac
+    python3 "$WORK/scripts/split_patch.py" "$f" "$WORK/execve_hook_$KSU_HOOKVARIANT.patch" $keeps
+    run_patch "$K" 1 "$WORK/execve_hook_$KSU_HOOKVARIANT.patch" "30-ksu/kernel-tree[$KSU_HOOKVARIANT]"
+    continue
+  fi
   run_patch "$K" 1 "$f" "30-ksu/kernel-tree"
 done
 for f in "$DBY"/patches/30-ksu/ksu-source/*.patch; do run_patch "$K/drivers/kernelsu" 2 "$f" "30-ksu/ksu-source"; done
