@@ -89,6 +89,14 @@ if [ -d "$KSU/uapi" ]; then
   # link target: drivers/kernelsu/include/uapi -> ../../uapi == drivers/uapi
   cp -a "$KSU/uapi" "$K/drivers/uapi"
   log "copied SukiSU uapi -> drivers/uapi (resolves drivers/kernelsu/include/uapi -> ../../uapi)"
+  # The only published manager (SukiSU Nova v3.0.0, 35000-6) speaks UAPI 6;
+  # this snapshot is UAPI 7 (adds ioctls only). Report 6 so the manager stops
+  # warning "update manager" - set KSU_UAPI_COMPAT=7 to keep the new value.
+  UAPI_COMPAT="${KSU_UAPI_COMPAT:-6}"
+  if [ "$UAPI_COMPAT" != "7" ] && [ -f "$K/drivers/uapi/supercall.h" ]; then
+    sed -i "s/^#define KERNEL_SU_UAPI_VERSION 7\$/#define KERNEL_SU_UAPI_VERSION $UAPI_COMPAT/" "$K/drivers/uapi/supercall.h"
+    grep -n '^#define KERNEL_SU_UAPI_VERSION' "$K/drivers/uapi/supercall.h" | tee -a "$LOG"
+  fi
 fi
 grep -rlI $'\r' "$K/drivers/kernelsu" 2>/dev/null | while IFS= read -r f; do sed -i 's/\r$//' "$f"; done
 echo "   drivers/kernelsu files: $(find "$K/drivers/kernelsu" -type f | wc -l)" | tee -a "$LOG"

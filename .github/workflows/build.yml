@@ -12,8 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # which hunk(s) of ksu-execve-hook.patch to apply; all four builds run in parallel
-        variant: [exec_only, open_only, stat_only, no_exec]
+        # single build: execve hook only (faccessat/stat hunks crash at boot)
+        variant: [exec_only]
     env:
       KSU_MODE: ksu
       KSU_HOOKVARIANT: ${{ matrix.variant }}
