@@ -200,6 +200,107 @@ print("sucompat hook ABI adapted")
 PYEOF
 grep -rn "ksu_handle_[a-z_]*_inline" "$K/fs" "$K/kernel" "$K/mm" 2>/dev/null | tee -a "$LOG" || true
 
+# 10. sucompat faccessat/stat hooks for the >=3.14 (struct filename) ABI.
+#     With CONFIG_KSU_SUSFS the unity source exports
+#       ksu_handle_faccessat(int *, struct filename **, int *, int *)
+#       ksu_handle_stat(int *, struct filename **, int *)
+#     The author's 30-ksu fs/open.c + fs/stat.c hunks call the old
+#     const char __user ** ABI (crash at boot), so instead hook the
+#     getname_flags() result, following the SUSFS reference integration.
+log "install struct-filename sucompat hooks (faccessat/stat)"
+KSU_MODE_ENV="$KSU_MODE" python3 - "$K/fs/open.c" "$K/fs/stat.c" <<'PYEOF'
+import os
+import sys
+
+open_p, stat_p = sys.argv[1], sys.argv[2]
+mode = os.environ.get("KSU_MODE_ENV", "ksu")
+if mode == "plain":
+    print("plain mode: skip struct-filename sucompat hooks")
+    sys.exit(0)
+
+
+def sub_block(s, anchor, old, new, label, span=4000):
+    i = s.find(anchor)
+    if i < 0:
+        print("WARN anchor not found:", label)
+        return s
+    block = s[i:i + span]
+    if block.count(old) != 1:
+        print("WARN %s: block count=%d" % (label, block.count(old)))
+        return s
+    block = block.replace(old, new)
+    return s[:i] + block + s[i + span:]
+
+
+# --- fs/open.c: do_faccessat ---
+s = open(open_p, encoding="utf-8").read()
+s = s.replace(
+    "long do_faccessat(int dfd, const char __user *filename, int mode)\n{",
+    "#ifdef CONFIG_KSU_SUSFS\n"
+    "#include <linux/jump_label.h>\n"
+    "extern struct static_key_true ksu_su_compat_enabled;\n"
+    "extern bool __ksu_is_allow_uid_for_current(uid_t uid);\n"
+    "extern int ksu_handle_faccessat(int *dfd, struct filename **filename, int *mode, int *__unused_flags);\n"
+    "#endif\n\n"
+    "long do_faccessat(int dfd, const char __user *filename, int mode)\n{", 1)
+s = sub_block(s, "long do_faccessat(",
+    "\tunsigned int lookup_flags = LOOKUP_FOLLOW;\n",
+    "\tunsigned int lookup_flags = LOOKUP_FOLLOW;\n"
+    "#ifdef CONFIG_KSU_SUSFS\n"
+    "\tstruct filename *fname = NULL;\n"
+    "#endif\n",
+    "open local")
+s = sub_block(s, "long do_faccessat(",
+    "\tretry:\n\tres = user_path_at(dfd, filename, lookup_flags, &path);\n",
+    "\tretry:\n"
+    "#ifdef CONFIG_KSU_SUSFS\n"
+    "\tfname = getname_flags(filename, lookup_flags, NULL);\n"
+    "\tif (static_branch_likely(&ksu_su_compat_enabled) &&\n"
+    "\t    unlikely(__ksu_is_allow_uid_for_current(current_uid().val)))\n"
+    "\t\tksu_handle_faccessat(&dfd, &fname, &mode, NULL);\n"
+    "\tres = filename_lookup(dfd, fname, lookup_flags, &path, NULL);\n"
+    "#else\n"
+    "\tres = user_path_at(dfd, filename, lookup_flags, &path);\n"
+    "#endif\n",
+    "open hook")
+open(open_p, "w", encoding="utf-8").write(s)
+
+# --- fs/stat.c: vfs_statx ---
+t = open(stat_p, encoding="utf-8").read()
+t = t.replace(
+    "int vfs_statx(int dfd, const char __user *filename, int flags,\n",
+    "#ifdef CONFIG_KSU_SUSFS\n"
+    "#include <linux/jump_label.h>\n"
+    "extern struct static_key_true ksu_su_compat_enabled;\n"
+    "extern bool __ksu_is_allow_uid_for_current(uid_t uid);\n"
+    "extern int ksu_handle_stat(int *dfd, struct filename **filename, int *flags);\n"
+    "#endif\n\n"
+    "int vfs_statx(int dfd, const char __user *filename, int flags,\n", 1)
+t = sub_block(t, "int vfs_statx(",
+    "\tunsigned int lookup_flags = LOOKUP_FOLLOW | LOOKUP_AUTOMOUNT;\n",
+    "\tunsigned int lookup_flags = LOOKUP_FOLLOW | LOOKUP_AUTOMOUNT;\n"
+    "#ifdef CONFIG_KSU_SUSFS\n"
+    "\tstruct filename *fname = NULL;\n"
+    "#endif\n",
+    "stat local")
+t = sub_block(t, "int vfs_statx(",
+    "\tretry:\n\terror = user_path_at(dfd, filename, lookup_flags, &path);\n",
+    "\tretry:\n"
+    "#ifdef CONFIG_KSU_SUSFS\n"
+    "\tfname = getname_flags(filename, lookup_flags, NULL);\n"
+    "\tif (static_branch_likely(&ksu_su_compat_enabled) &&\n"
+    "\t    unlikely(__ksu_is_allow_uid_for_current(current_uid().val)))\n"
+    "\t\tksu_handle_stat(&dfd, &fname, &flags);\n"
+    "\terror = filename_lookup(dfd, fname, lookup_flags, &path, NULL);\n"
+    "#else\n"
+    "\terror = user_path_at(dfd, filename, lookup_flags, &path);\n"
+    "#endif\n",
+    "stat hook")
+open(stat_p, "w", encoding="utf-8").write(t)
+print("struct-filename sucompat hooks installed")
+PYEOF
+grep -n "ksu_handle_stat\|ksu_handle_faccessat\|getname_flags\|filename_lookup" "$K/fs/open.c" "$K/fs/stat.c" | tee -a "$LOG" || true
+
 log "reject files"
 find "$K" -name '*.rej' -print | tee -a "$LOG"
 log "done"
