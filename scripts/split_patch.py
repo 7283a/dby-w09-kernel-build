@@ -7,7 +7,7 @@ import sys
 
 
 def main():
-    src, dst, *keeps = sys.argv[1], sys.argv[2], sys.argv[3:]
+    src, dst, *keeps = sys.argv[1:]
     sections = []
     cur = None
     for line in open(src, "r", encoding="utf-8", errors="surrogateescape"):
