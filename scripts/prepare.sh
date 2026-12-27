@@ -208,11 +208,11 @@ grep -rn "ksu_handle_[a-z_]*_inline" "$K/fs" "$K/kernel" "$K/mm" 2>/dev/null | t
 #     const char __user ** ABI (crash at boot), so instead hook the
 #     getname_flags() result, following the SUSFS reference integration.
 log "install struct-filename sucompat hooks (faccessat/stat)"
-KSU_MODE_ENV="$KSU_MODE" python3 - "$K/fs/open.c" "$K/fs/stat.c" <<'PYEOF'
+KSU_MODE_ENV="$KSU_MODE" python3 - "$K/fs/open.c" "$K/fs/stat.c" "$K/fs/namei.c" <<'PYEOF'
 import os
 import sys
 
-open_p, stat_p = sys.argv[1], sys.argv[2]
+open_p, stat_p, namei_p = sys.argv[1], sys.argv[2], sys.argv[3]
 mode = os.environ.get("KSU_MODE_ENV", "ksu")
 if mode == "plain":
     print("plain mode: skip struct-filename sucompat hooks")
@@ -238,6 +238,7 @@ s = s.replace(
     "#include <linux/jump_label.h>\n"
     "extern struct static_key_true ksu_su_compat_enabled;\n"
     "extern bool __ksu_is_allow_uid_for_current(uid_t uid);\n"
+    "extern int filename_lookup(int dfd, struct filename *name, unsigned flags, struct path *path, struct path *root);\n"
     "extern int ksu_handle_faccessat(int *dfd, struct filename **filename, int *mode, int *__unused_flags);\n"
     "#endif\n\n"
     "long do_faccessat(int dfd, const char __user *filename, int mode)\n{", 1)
@@ -271,6 +272,7 @@ t = t.replace(
     "#include <linux/jump_label.h>\n"
     "extern struct static_key_true ksu_su_compat_enabled;\n"
     "extern bool __ksu_is_allow_uid_for_current(uid_t uid);\n"
+    "extern int filename_lookup(int dfd, struct filename *name, unsigned flags, struct path *path, struct path *root);\n"
     "extern int ksu_handle_stat(int *dfd, struct filename **filename, int *flags);\n"
     "#endif\n\n"
     "int vfs_statx(int dfd, const char __user *filename, int flags,\n", 1)
@@ -295,6 +297,18 @@ t = sub_block(t, "int vfs_statx(",
     "#endif\n",
     "stat hook")
 open(stat_p, "w", encoding="utf-8").write(t)
+
+# --- fs/namei.c: export filename_lookup (Huawei 4.19 makes it static) ---
+n = open(namei_p, encoding="utf-8").read()
+old = ("static int filename_lookup(int dfd, struct filename *name, unsigned flags,\n"
+       "\t\t\t   struct path *path, struct path *root)\n")
+new = ("int filename_lookup(int dfd, struct filename *name, unsigned flags,\n"
+       "\t\t    struct path *path, struct path *root)\n")
+if n.count(old) != 1:
+    raise SystemExit("ERROR namei filename_lookup: count=%d" % n.count(old))
+n = n.replace(old, new, 1)
+open(namei_p, "w", encoding="utf-8").write(n)
+
 print("struct-filename sucompat hooks installed")
 PYEOF
 grep -n "ksu_handle_stat\|ksu_handle_faccessat\|getname_flags\|filename_lookup" "$K/fs/open.c" "$K/fs/stat.c" | tee -a "$LOG" || true
