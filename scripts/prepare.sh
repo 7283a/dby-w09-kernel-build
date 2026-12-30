@@ -387,6 +387,41 @@ print("cpuinfo Hardware line forced to qcom")
 PYEOF
 grep -n "Hardware" "$K/arch/arm64/kernel/cpuinfo.c" | tail -5 | tee -a "$LOG"
 
+# --- kernel banner: report the stock kernel string ---------------------------
+# Risk Detector compares /proc/version against the stock banner; the CI build's
+# own banner (Sun-Yunxi@SkyDiary / clang 10.0.5 / build date, and a release
+# without the trailing '+') is flagged as a tampered kernel string.
+# Pin both linux_banner (dmesg) and linux_proc_banner (/proc/version) to the
+# exact banner of the stock DBY-W09 boot image.
+python3 - "$K/init/version.c" <<'PYEOF'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+stock = ("Linux version 4.19.157-perf+ (HarmonyOS@localhost) "
+         "(clang version 10.0.7 for Android NDK, GNU ld (binutils-2.27-bd24d23f) 2.27.0.20170315) "
+         "#1 SMP PREEMPT Tue May 21 16:18:56 CST 2024")
+old_banner = ('const char linux_banner[] =\n'
+              '\t"Linux version " UTS_RELEASE " (" LINUX_COMPILE_BY "@"\n'
+              '\tLINUX_COMPILE_HOST ") (" LINUX_COMPILER ") " UTS_VERSION "\\n";')
+new_banner = ('const char linux_banner[] =\n'
+              '\t"' + stock + '\\n";')
+if s.count(old_banner) != 1:
+    raise SystemExit("ERROR linux_banner block count=%d" % s.count(old_banner))
+s = s.replace(old_banner, new_banner, 1)
+old_proc = ('const char linux_proc_banner[] =\n'
+            '\t"%s version %s"\n'
+            '\t" (" LINUX_COMPILE_BY "@" LINUX_COMPILE_HOST ")"\n'
+            '\t" (" LINUX_COMPILER ") %s\\n";')
+new_proc = ('const char linux_proc_banner[] =\n'
+            '\t"' + stock + '\\n";')
+if s.count(old_proc) != 1:
+    raise SystemExit("ERROR linux_proc_banner block count=%d" % s.count(old_proc))
+s = s.replace(old_proc, new_proc, 1)
+open(p, "w", encoding="utf-8").write(s)
+print("kernel banner pinned to stock string")
+PYEOF
+grep -n "linux_banner\|linux_proc_banner" "$K/init/version.c" | tee -a "$LOG"
+
 log "reject files"
 find "$K" -name '*.rej' -print | tee -a "$LOG"
 log "done"
