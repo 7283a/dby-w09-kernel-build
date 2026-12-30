@@ -327,6 +327,34 @@ print("struct-filename sucompat hooks installed")
 PYEOF
 grep -n "ksu_handle_stat\|ksu_handle_faccessat\|getname_flags\|filename_lookup" "$K/fs/open.c" "$K/fs/stat.c" | tee -a "$LOG" || true
 
+# --- UAPI compat shim -------------------------------------------------------
+# The only published SukiSU-Nova userspace (ksud + manager v3.0.0) speaks
+# UAPI 6 and aborts on any mismatch; this kernel snapshot is UAPI 7, which
+# only ADDS ioctls (all 6-era ioctls remain). Report 6 to that legacy
+# userspace so the kernel keeps working, and 7 to everyone else so Zygisk
+# Next 1.5.4 (which requires >= 7) accepts this kernel.
+python3 - "$K/drivers/kernelsu/supercall/dispatch.c" <<'PYEOF'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+old = "cmd.uapi_version = KERNEL_SU_UAPI_VERSION;"
+if s.count(old) != 1:
+    raise SystemExit("ERROR dispatch.c uapi_version assignment count=%d" % s.count(old))
+new = old + """
+	/* compat shim: SukiSU-Nova v3.0.0 userspace (ksud/manager) is UAPI 6 and
+	 * refuses to run on a mismatch; UAPI 7 only adds ioctls, so it is safe
+	 * to report 6 to it. Everyone else (Zygisk Next 1.5.4) still sees 7. */
+	if (!strcmp(current->comm, "ksud") ||
+	    !strcmp(current->comm, "com.sukisu.nova"))
+		cmd.uapi_version = 6;"""
+if "#include <linux/string.h>" not in s:
+    s = "#include <linux/string.h>\n" + s
+s = s.replace(old, new, 1)
+open(p, "w", encoding="utf-8").write(s)
+print("installed UAPI compat shim (ksud/manager see 6, others 7)")
+PYEOF
+grep -n "uapi_version" "$K/drivers/kernelsu/supercall/dispatch.c" | tee -a "$LOG"
+
 log "reject files"
 find "$K" -name '*.rej' -print | tee -a "$LOG"
 log "done"
