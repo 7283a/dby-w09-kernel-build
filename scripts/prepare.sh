@@ -359,6 +359,34 @@ print("installed UAPI compat shim (ksud/manager see 6, others 7)")
 PYEOF
 grep -n "uapi_version" "$K/drivers/kernelsu/supercall/dispatch.c" | tee -a "$LOG"
 
+# --- /proc/cpuinfo Hardware line --------------------------------------------
+# envdetector (小骨检测) compares the cpuinfo "Hardware" line against
+# Build.HARDWARE (ro.hardware = qcom) and against its Snapdragon table; the
+# stock Qualcomm socinfo string "Qualcomm Technologies, Inc KONA" gets flagged
+# as a spoofed model. Report the platform's own ro.hardware value instead.
+python3 - "$K/arch/arm64/kernel/cpuinfo.c" <<'PYEOF'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+old = (
+    '\tif (!arch_read_hardware_id)\n'
+    '\t\tseq_printf(m, "Hardware\\t: %s\\n", machine_name);\n'
+    '\telse\n'
+    '\t\tseq_printf(m, "Hardware\\t: %s\\n", arch_read_hardware_id());'
+)
+if s.count(old) != 1:
+    raise SystemExit("ERROR cpuinfo Hardware block count=%d" % s.count(old))
+new = (
+    '\t/* report the platform ro.hardware value ("qcom") so cpuinfo matches\n'
+    '\t * Build.HARDWARE (envdetector cross-check) */\n'
+    '\tseq_printf(m, "Hardware\\t: %s\\n", "qcom");'
+)
+s = s.replace(old, new, 1)
+open(p, "w", encoding="utf-8").write(s)
+print("cpuinfo Hardware line forced to qcom")
+PYEOF
+grep -n "Hardware" "$K/arch/arm64/kernel/cpuinfo.c" | tail -5 | tee -a "$LOG"
+
 log "reject files"
 find "$K" -name '*.rej' -print | tee -a "$LOG"
 log "done"
