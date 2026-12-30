@@ -17,6 +17,8 @@ jobs:
     env:
       KSU_MODE: ksu
       KSU_HOOKVARIANT: ${{ matrix.variant }}
+      # kernel reports UAPI 7: needed by Zygisk Next 1.5.4
+      KSU_UAPI_COMPAT: 7
     steps:
       - name: Checkout
         uses: actions/checkout@v4
