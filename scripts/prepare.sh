@@ -341,13 +341,15 @@ old = "cmd.uapi_version = KERNEL_SU_UAPI_VERSION;"
 if s.count(old) != 1:
     raise SystemExit("ERROR dispatch.c uapi_version assignment count=%d" % s.count(old))
 new = old + """
-	/* compat shim: SukiSU-Nova v3.0.0 userspace (ksud/manager) is UAPI 6 and
-	 * refuses to run on a mismatch; UAPI 7 only adds ioctls, so it is safe
-	 * to report 6 to it. Everyone else (Zygisk Next 1.5.4) still sees 7. */
+	/* compat shim: SukiSU-Nova v3.0.0 userspace (ksud, the manager app, its
+	 * bundled ksud which the build renames to a random lib*.so, and the su
+	 * applet) is UAPI 6 and refuses to run on a mismatch; UAPI 7 only adds
+	 * ioctls, so it is safe to report 6 to it. Everyone else (Zygisk Next
+	 * 1.5.4 etc.) still sees 7. */
 	if (!strcmp(current->comm, "ksud") ||
-	    !strcmp(current->comm, "libksud.so") ||
 	    !strcmp(current->comm, "su") ||
-	    !strcmp(current->comm, "com.sukisu.nova"))
+	    !strcmp(current->comm, "com.sukisu.nova") ||
+	    !strncmp(current->comm, "lib", 3))
 		cmd.uapi_version = 6;"""
 if "#include <linux/string.h>" not in s:
     s = "#include <linux/string.h>\n" + s
