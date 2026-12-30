@@ -345,6 +345,8 @@ new = old + """
 	 * refuses to run on a mismatch; UAPI 7 only adds ioctls, so it is safe
 	 * to report 6 to it. Everyone else (Zygisk Next 1.5.4) still sees 7. */
 	if (!strcmp(current->comm, "ksud") ||
+	    !strcmp(current->comm, "libksud.so") ||
+	    !strcmp(current->comm, "su") ||
 	    !strcmp(current->comm, "com.sukisu.nova"))
 		cmd.uapi_version = 6;"""
 if "#include <linux/string.h>" not in s:
