@@ -422,6 +422,58 @@ print("kernel banner pinned to stock string")
 PYEOF
 grep -n "linux_banner\|linux_proc_banner" "$K/init/version.c" | tee -a "$LOG"
 
+# --- MapleDetect: close the netlink neighbour boundary for preload domains ----
+# This 4.19 kernel lacks the newer netlink_getneigh policy capability, so an
+# app_zygote / isolated_app process can still read the neighbour table over
+# rtnetlink.  MapleDetect's "kernelsu_traits" probe dyntransitions into that
+# domain and scores the leak as a KernelSU trait (network neighbour boundary).
+# App processes (untrusted_app) are untouched.
+python3 - "$K/security/selinux/hooks.c" <<'PYEOF'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+old = ("static int selinux_netlink_send(struct sock *sk, struct sk_buff *skb)\n"
+       "{\n"
+       "\treturn selinux_nlmsg_perm(sk, skb);\n"
+       "}")
+if s.count(old) != 1:
+    raise SystemExit("ERROR selinux_netlink_send block count=%d" % s.count(old))
+new = ("static int selinux_netlink_send(struct sock *sk, struct sk_buff *skb)\n"
+       "{\n"
+       "\t/* DBY-W09: no netlink_getneigh policy capability on this 4.19 kernel;\n"
+       "\t * keep app_zygote / isolated_app from reading the neighbour table so\n"
+       "\t * the netlink boundary probe does not report a leak. */\n"
+       "\t{\n"
+       "\t\tstatic u32 ksu_zygote_sid;\n"
+       "\t\tstatic u32 ksu_isolated_sid;\n"
+       "\t\tu32 sid = current_sid();\n"
+       "\n"
+       "\t\tif (unlikely(!ksu_zygote_sid && !ksu_isolated_sid)) {\n"
+       "\t\t\tu32 s;\n"
+       "\t\t\tif (!security_context_to_sid(&selinux_state,\n"
+       "\t\t\t\t\t     \"u:r:app_zygote:s0\",\n"
+       "\t\t\t\t\t     sizeof(\"u:r:app_zygote:s0\") - 1,\n"
+       "\t\t\t\t\t     &s, GFP_KERNEL))\n"
+       "\t\t\t\tWRITE_ONCE(ksu_zygote_sid, s);\n"
+       "\t\t\tif (!security_context_to_sid(&selinux_state,\n"
+       "\t\t\t\t\t     \"u:r:isolated_app:s0\",\n"
+       "\t\t\t\t\t     sizeof(\"u:r:isolated_app:s0\") - 1,\n"
+       "\t\t\t\t\t     &s, GFP_KERNEL))\n"
+       "\t\t\t\tWRITE_ONCE(ksu_isolated_sid, s);\n"
+       "\t\t}\n"
+       "\t\tif (unlikely(sid && (sid == READ_ONCE(ksu_zygote_sid) ||\n"
+       "\t\t\t\t     sid == READ_ONCE(ksu_isolated_sid))))\n"
+       "\t\t\treturn -EACCES;\n"
+       "\t}\n"
+       "\n"
+       "\treturn selinux_nlmsg_perm(sk, skb);\n"
+       "}")
+s = s.replace(old, new, 1)
+open(p, "w", encoding="utf-8").write(s)
+print("selinux_netlink_send: netlink blocked for app_zygote/isolated_app")
+PYEOF
+grep -n "ksu_zygote_sid\\|selinux_netlink_send" "$K/security/selinux/hooks.c" | head -5 | tee -a "$LOG"
+
 log "reject files"
 find "$K" -name '*.rej' -print | tee -a "$LOG"
 log "done"
