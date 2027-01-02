@@ -422,7 +422,7 @@ print("kernel banner pinned to stock string")
 PYEOF
 grep -n "linux_banner\|linux_proc_banner" "$K/init/version.c" | tee -a "$LOG"
 
-﻿# --- MapleDetect: close the netlink neighbour boundary ------------------------
+# --- MapleDetect: close the netlink neighbour boundary ------------------------
 # This 4.19 kernel has no netlink_getneigh policy capability, so an app
 # (or its app_zygote) can still dump the neighbour table over rtnetlink.
 # MapleDetect scores that "network neighbour boundary leak" as a KernelSU trait.
@@ -460,6 +460,39 @@ open(p, "w", encoding="utf-8").write(s)
 print("selinux_netlink_send: RTM_GETNEIGH denied for app uids")
 PYEOF
 grep -n "RTM_GETNEIGH\|selinux_netlink_send" "$K/security/selinux/hooks.c" | head -5 | tee -a "$LOG"
+
+# --- SELinux oracle access: let app domains read selinuxfs query files --------
+# Hunter's SELinux policy/context oracle items and LingQingDetector's
+# getenforce currently get EACCES on /sys/fs/selinux/*; Hunter reports those
+# items as "not evaluated" and LingQingDetector misreads the state as
+# permissive.  Grant the read side only (no /access queries).
+python3 - "$K/drivers/kernelsu/selinux/rules.c" <<'PYEOF'
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+old = ('\tksu_allow(db, "domain", KERNEL_SU_DOMAIN, "unix_stream_socket", "getattr");\n'
+       '\n'
+       '\treturn 0;\n'
+       '}')
+if s.count(old) != 1:
+    raise SystemExit("ERROR ksu rules anchor count=%d" % s.count(old))
+rules = ""
+for dom in ("untrusted_app", "untrusted_app_29", "app_zygote", "isolated_app"):
+    rules += ('\tksu_allow(db, "%s", "selinuxfs", "file", "read");\n'
+              '\tksu_allow(db, "%s", "selinuxfs", "file", "getattr");\n'
+              '\tksu_allow(db, "%s", "selinuxfs", "dir", "search");\n') % (dom, dom, dom)
+new = ('\tksu_allow(db, "domain", KERNEL_SU_DOMAIN, "unix_stream_socket", "getattr");\n'
+       '\n'
+       '\t/* DBY-W09: allow app-side SELinux oracles to read selinuxfs */\n'
+       + rules +
+       '\n'
+       '\treturn 0;\n'
+       '}')
+s = s.replace(old, new, 1)
+open(p, "w", encoding="utf-8").write(s)
+print("ksu rules: added selinuxfs read allow for app domains")
+PYEOF
+grep -n "selinuxfs" "$K/drivers/kernelsu/selinux/rules.c" | head -20 | tee -a "$LOG"
 
 log "reject files"
 find "$K" -name '*.rej' -print | tee -a "$LOG"
