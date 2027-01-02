@@ -480,7 +480,9 @@ rules = ""
 for dom in ("untrusted_app", "untrusted_app_29", "app_zygote", "isolated_app"):
     rules += ('\tksu_allow(db, "%s", "selinuxfs", "file", "read");\n'
               '\tksu_allow(db, "%s", "selinuxfs", "file", "getattr");\n'
-              '\tksu_allow(db, "%s", "selinuxfs", "dir", "search");\n') % (dom, dom, dom)
+              '\tksu_allow(db, "%s", "selinuxfs", "file", "open");\n'
+              '\tksu_allow(db, "%s", "selinuxfs", "file", "map");\n'
+              '\tksu_allow(db, "%s", "selinuxfs", "dir", "search");\n') % (dom, dom, dom, dom, dom)
 new = ('\tksu_allow(db, "domain", KERNEL_SU_DOMAIN, "unix_stream_socket", "getattr");\n'
        '\n'
        '\t/* DBY-W09: allow app-side SELinux oracles to read selinuxfs */\n'
